@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXTZENY | AI Business Protocol</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+ @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap');
+ html { scroll-behavior: smooth; }
+ body { 
+  font-family: 'Inter', sans-serif; 
+  background-color: black; 
+  color: #d1d5db; 
+  margin: 0; 
+  overflow-x: hidden;
+ }
+ .selection\:bg-emerald-500 ::selection { background-color: #10b981; color: black; }
+ input[type='range'] { -webkit-appearance: none; width: 100%; background: transparent; }
+ input[type='range']::-webkit-slider-runnable-track { 
+  width: 100%; height: 12px; cursor: pointer; background: #1f2937; border-radius: 8px; 
+ }
+ input[type='range']::-webkit-slider-thumb { 
+  height: 24px; width: 24px; border-radius: 50%; background: #10b981; 
+  cursor: pointer; -webkit-appearance: none; margin-top: -6px; 
+  box-shadow: 0 0 10px rgba(16,185,129,0.4); 
+ }
+ .animate-in { animation: fadeIn 0.7s ease-out; }
+ @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+ .btn-claim-transition { 
+  transition: background-color 3000ms cubic-bezier(0.4, 0, 0.2, 1), transform 150ms ease; 
+ }
+ .btn-claim-active { transition: none !important; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+
+/* --- INTERNAL ICONS --- */
+const Icons = {
+ zap: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>,
+ users: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,
+ trend: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>,
+ dollar: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" x2="12" y1="2" y2="22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>,
+ check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,
+ arrow: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="5" x2="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>,
+ help: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
+};
+
+const Icon = ({ name, size = 24, className = "" }) => (
+ <div className={className} style={{ width: size, height: size, display: 'inline-flex' }}>{Icons[name]}</div>
+);
+
+/* --- AUDIO ENGINE --- */
+class AudioEngine {
+ constructor() { this.ctx = null; }
+ init() { 
+  if (!this.ctx && typeof window !== 'undefined') { 
+   const AC = window.AudioContext || window.webkitAudioContext;
+   this.ctx = new AC(); 
+  } 
+ }
+ playTone(freq, type, duration, vol) {
+  if (!this.ctx) return;
+  const osc = this.ctx.createOscillator();
+  const gain = this.ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+  gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+  osc.connect(gain); gain.connect(this.ctx.destination);
+  osc.start(); osc.stop(this.ctx.currentTime + duration);
+ }
+ playGreenButton() { 
+  this.playTone(300, 'sine', 0.15, 0.1); 
+  setTimeout(() => this.playTone(600, 'triangle', 0.1, 0.05), 50); 
+ }
+ playCashRegister() { 
+  this.playTone(1200, 'sine', 0.1, 0.1); 
+  setTimeout(() => this.playTone(2000, 'sine', 0.3, 0.1), 80); 
+  setTimeout(() => this.playTone(1500, 'square', 0.1, 0.05), 150); 
+ }
+ playExpand() { this.playTone(400, 'sine', 0.2, 0.05); }
+ playTick() { this.playTone(800, 'sine', 0.03, 0.02); }
+}
+const sfx = new AudioEngine();
+
+/* --- COMPONENTS --- */
+const Section = ({ children, className = "", id }) => (
+ <div id={id} className={`max-w-4xl mx-auto px-6 py-16 ${className}`}>{children}</div>
+);
+
+const GlassBox = ({ children, className = "", onClick }) => (
+ <div onClick={onClick} className={`bg-[#0f0f0f] border border-white/10 rounded-2xl p-8 hover:border-emerald-500/30 transition-all duration-300 ${className}`}>
+  {children}
+ </div>
+);
+
+/* --- MAIN APP --- */
+function App() {
+ const [entered, setEntered] = useState(false);
+ const [fans, setFans] = useState(500);
+ const [expandedTitan, setExpandedTitan] = useState(null);
+ const [whaleMode, setWhaleMode] = useState(false);
+ const [claimText, setClaimText] = useState("CLAIM THIS INCOME");
+ const [claimActive, setClaimActive] = useState(false);
+
+ const monthlyEarnings = Math.floor(fans * (whaleMode ? 20 : 15));
+
+ const handleEnter = () => { sfx.init(); sfx.playGreenButton(); setEntered(true); window.scrollTo(0, 0); };
+ const handleSliderChange = (e) => { setFans(Number(e.target.value)); sfx.playTick(); };
+ const handleWhaleToggle = () => { setWhaleMode(!whaleMode); sfx.playGreenButton(); };
+ 
+ const handleCashClaim = () => {
+  if (claimActive) return;
+  sfx.playCashRegister();
+  setClaimText("HAVE TO TAKE ACTION FIRST!");
+  setClaimActive(true);
+  const target = document.getElementById('purchase-section');
+  if (target) { target.scrollIntoView({ behavior: 'smooth' }); }
+  setTimeout(() => { setClaimText("CLAIM THIS INCOME"); setClaimActive(false); }, 3000);
+ };
+
+ const toggleTitan = (id) => { sfx.playExpand(); setExpandedTitan(expandedTitan === id ? null : id); };
+
+ if (!entered) {
+  return (
+   <div className="min-h-screen bg-black flex flex-col items-center justify-center p-6 text-center animate-in">
+    <div className="max-w-md w-full">
+     <div className="text-6xl mb-6">👋</div>
+     <h1 className="text-white text-3xl font-bold mb-4">Hi, I'm Max!</h1>
+     <p className="text-gray-400 mb-8 text-lg">I've put this community together to help you start your own simple business.</p>
+     <button onClick={handleEnter} className="w-full bg-emerald-500 text-black font-bold text-xl py-5 rounded-xl uppercase tracking-wider active:scale-95">
+      Start My Simple Business
+     </button>
+    </div>
+   </div>
+  );
+ }
+
+ return (
+  <div className="min-h-screen bg-black text-gray-200 selection:bg-emerald-500 pb-20">
+   <nav className="sticky top-0 z-50 bg-black/90 backdrop-blur border-b border-white/5">
+    <div className="max-w-6xl mx-auto px-6 h-20 flex items-center justify-between">
+     <div className="text-2xl font-black text-white italic tracking-tighter">NEXT<span className="text-emerald-500">ZENY</span></div>
+     <a href="#purchase-section" className="bg-emerald-500 text-black font-bold px-6 py-2 rounded-md uppercase text-sm">Join Now</a>
+    </div>
+   </nav>
+
+   <Section className="text-center pt-12 pb-8">
+    <h1 className="text-4xl md:text-6xl font-black text-white mb-6 uppercase">Are You <span className="text-emerald-500">Ready?</span></h1>
+    <GlassBox className="bg-[#0a0a0a] max-w-2xl mx-auto mb-8 border-emerald-500/20">
+     <p className="text-gray-400 text-sm font-bold uppercase tracking-widest mb-4">Estimated Monthly Income</p>
+     <div className="text-6xl font-black text-white font-mono tracking-tighter mb-8">${monthlyEarnings.toLocaleString()}</div>
+     <div className="px-4 mb-8">
+      <input type="range" min="100" max="5000" step="100" value={fans} onChange={handleSliderChange} className="mb-2" />
+      <div className="flex justify-between text-xs text-gray-500 font-bold uppercase mt-3"><span>Beginner</span><span>Pro</span><span>God Mode</span></div>
+     </div>
+     <div onClick={handleWhaleToggle} className={`flex items-center justify-between p-4 rounded-xl border cursor-pointer transition-colors mb-6 ${whaleMode ? 'bg-emerald-900/20 border-emerald-500' : 'bg-white/5 border-white/10'}`}>
+      <div className="flex items-center gap-3">
+       <div className={`p-2 rounded-full ${whaleMode ? 'bg-emerald-500 text-black' : 'bg-gray-700 text-gray-400'}`}><Icon name="zap" size={20} /></div>
+       <div className="text-left"><p className={`font-bold text-sm uppercase ${whaleMode ? 'text-white' : 'text-gray-400'}`}>Activate VIP Tips</p><p className="text-[10px] text-gray-500">Extra earnings from super fans</p></div>
+      </div>
+      <div className={`w-12 h-6 rounded-full relative transition-colors ${whaleMode ? 'bg-emerald-500' : 'bg-gray-700'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${whaleMode ? 'right-1' : 'left-1'}`}></div></div>
+     </div>
+     <button onClick={handleCashClaim} className={`w-full font-black text-xl py-4 rounded-xl shadow-lg flex items-center justify-center gap-2 btn-claim-transition ${claimActive ? 'bg-red-500 text-white btn-claim-active' : 'bg-emerald-500 text-black hover:bg-emerald-400 active:scale-95'}`}>
+      {!claimActive && <Icon name="dollar" size={24}/>} {claimText}
+     </button>
+    </GlassBox>
+   </Section>
+
+   <Section className="grid md:grid-cols-2 gap-6">
+    <GlassBox>
+     <div className="bg-emerald-500/10 w-12 h-12 rounded-full flex items-center justify-center mb-4"><Icon name="users" className="text-emerald-500" /></div>
+     <h3 className="text-xl font-bold text-white mb-3">What is an AI Influencer?</h3>
+     <p className="text-gray-400 text-sm">Digital people made with smart computer tools. They look real and work 24/7.</p>
+    </GlassBox>
+    <GlassBox>
+     <div className="bg-emerald-500/10 w-12 h-12 rounded-full flex items-center justify-center mb-4"><Icon name="trend" className="text-emerald-500" /></div>
+     <h3 className="text-xl font-bold text-white mb-3">How do I earn money?</h3>
+     <p className="text-gray-400 text-sm">Owners make money when fans pay monthly fees. It's like owning a digital star.</p>
+    </GlassBox>
+   </Section>
+
+   <Section id="purchase-section">
+    <div className="bg-gradient-to-br from-[#0f0f0f] to-black border-2 border-emerald-500 rounded-3xl p-8 md:p-12 relative overflow-hidden shadow-2xl">
+     <div className="absolute top-0 right-0 bg-emerald-500 text-black font-black text-xs px-4 py-2 rounded-bl-xl uppercase">Instant Download</div>
+     <h2 className="text-3xl md:text-5xl font-black text-white mb-8 italic uppercase text-center md:text-left">What You Get</h2>
+     <div className="space-y-6 mb-10 text-left">
+      <div className="flex items-start gap-4">
+       <div className="bg-emerald-500/10 p-2 rounded-lg mt-1"><Icon name="check" className="text-emerald-500" /></div>
+       <div><h4 className="text-xl font-bold text-white">1. Masterclass PDF</h4><p className="text-gray-400 text-sm mt-1">Guide to $10,000 a month.</p></div>
+      </div>
+      <div className="flex items-start gap-4">
+       <div className="bg-emerald-500/10 p-2 rounded-lg mt-1"><Icon name="check" className="text-emerald-500" /></div>
+       <div><h4 className="text-xl font-bold text-white">2. 7-Day Plan</h4><p className="text-gray-400 text-sm mt-1">Exactly what to do daily.</p></div>
+      </div>
+     </div>
+     <div className="flex flex-col md:flex-row items-center justify-between gap-8 border-t border-white/10 pt-8">
+      <div className="text-center md:text-left"><p className="text-gray-500 line-through font-bold text-xl">$147.00</p><p className="text-emerald-500 font-black text-6xl">$27</p></div>
+      <a href="https://maxkael.gumroad.com/l/TheAiaudit" target="_blank" className="w-full md:w-auto bg-emerald-500 text-black font-bold px-8 py-4 rounded-lg hover:bg-emerald-400 text-center shadow-lg" onClick={() => sfx.playGreenButton()}>Get Access</a>
+     </div>
+    </div>
+   </Section>
+
+   <footer className="text-center text-gray-600 text-sm py-12 px-6">
+    <p>NEXTZENY BUSINESS PROTOCOL &copy; 2024</p>
+   </footer>
+  </div>
+ );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
